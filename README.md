@@ -9,9 +9,7 @@ Automatisation de la création d'alarmes Android pour les réunions du jour à p
 
 ---
 
-## Organisation sur GitHub (`alarmes_jour.html`)
-
-Vous pouvez placer `alarmes_jour.html` dans un dossier dédié de votre dépôt GitHub (par exemple `web/` ou `docs/`) afin de le séparer du code Android :
+## Organisation sur GitHub
 
 ```text
 QrAlarm/
