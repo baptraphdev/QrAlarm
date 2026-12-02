@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QrAlarm — Réunions du jour</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --secondary: #e2e8f0;
+            --border: #cbd5e1;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            max-width: 780px;
+            margin: 28px auto;
+            padding: 0 16px 40px;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+            margin-bottom: 20px;
+        }
+
+        h1, h2 {
+            margin-top: 0;
+        }
+
+        h1 {
+            font-size: 22px;
+            margin-bottom: 6px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            margin-bottom: 18px;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            padding: 12px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .toolbar label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .rows {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: auto 1fr 110px auto;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .time-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        select, input[type="text"], input[type="number"] {
+            padding: 9px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+            color: var(--text);
+            background: #fff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        select {
+            cursor: pointer;
+        }
+
+        input[type="number"] {
+            width: 76px;
+        }
+
+        .colon {
+            font-weight: 700;
+            color: var(--muted);
+        }
+
+        .alarm-preview {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--primary);
+            text-align: center;
+            background: #eff6ff;
+            padding: 8px 6px;
+            border-radius: 6px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        button {
+            border: none;
+            border-radius: 6px;
+            padding: 9px 14px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .btn-add {
+            background: var(--secondary);
+            color: var(--text);
+        }
+
+        .btn-add:hover {
+            background: #cbd5e1;
+        }
+
+        .btn-clear {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid var(--border);
+        }
+
+        .btn-clear:hover {
+            background: #f8fafc;
+            color: var(--text);
+        }
+
+        .btn-del {
+            background: var(--danger);
+            color: #fff;
+            padding: 8px 11px;
+        }
+
+        .btn-del:hover {
+            background: var(--danger-hover);
+        }
+
+        .btn-gen {
+            width: 100%;
+            background: var(--primary);
+            color: #fff;
+            font-size: 16px;
+            padding: 12px;
+            margin-top: 8px;
+        }
+
+        .btn-gen:hover {
+            background: var(--primary-hover);
+        }
+
+        #qr-section {
+            display: none;
+            text-align: center;
+        }
+
+        #qrcode {
+            display: flex;
+            justify-content: center;
+            margin: 16px auto;
+        }
+
+        .json-box {
+            text-align: left;
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 12px;
+            border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .error {
+            color: var(--danger);
+            font-size: 14px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .row {
+                grid-template-columns: 1fr auto;
+            }
+            .r-label {
+                grid-column: 1 / -1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>QrAlarm — Réunions du jour</h1>
+    <div class="subtitle">Format 24h (`00` à `23`) garanti : choisissez l'heure de début de chaque réunion et générez le QR Code.</div>
+
+    <div class="toolbar">
+        <label>
+            Rappel avant la réunion (min) :
+            <input type="number" id="offset" value="5" min="0" max="180" oninput="refreshPreviewsAndSave()">
+        </label>
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-add" onclick="addRow()">+ Ajouter une réunion</button>
+            <button type="button" class="btn-clear" onclick="clearAllRows()">Tout effacer</button>
+        </div>
+    </div>
+
+    <div id="rows" class="rows"></div>
+
+    <button type="button" class="btn-gen" onclick="generateQR()">Générer le QR Code</button>
+    <div id="error-msg" class="error"></div>
+</div>
+
+<div class="card" id="qr-section">
+    <h2>Scannez avec QrAlarm</h2>
+    <div id="qrcode"></div>
+    <div class="json-box" id="json-output"></div>
+</div>
+
+<script>
+    const STORAGE_KEY = "qralarm_day_meetings_24h_v1";
+
+    function pad2(n) {
+        return String(n).padStart(2, "0");
+    }
+
+    function buildHourOptions(selectedHour) {
+        let html = "";
+        for (let h = 0; h < 24; h++) {
+            const val = pad2(h);
+            const sel = h === selectedHour ? " selected" : "";
+            html += `<option value="${h}"${sel}>${val}</option>`;
+        }
+        return html;
+    }
+
+    function buildMinuteOptions(selectedMinute) {
+        let html = "";
+        for (let m = 0; m < 60; m++) {
+            const val = pad2(m);
+            const sel = m === selectedMinute ? " selected" : "";
+            html += `<option value="${m}"${sel}>${val}</option>`;
+        }
+        return html;
+    }
+
+    function computeAlarmTime(hour, minute, offsetMinutes) {
+        const total = (hour * 60 + minute - offsetMinutes + 1440) % 1440;
+        const h = Math.floor(total / 60);
+        const m = total % 60;
+        return { h, m, formatted: `${pad2(h)}:${pad2(m)}` };
+    }
+
+    function addRow(hourValue = 9, minuteValue = 0, labelValue = "") {
+        const h = Math.min(23, Math.max(0, parseInt(hourValue, 10) || 0));
+        const m = Math.min(59, Math.max(0, parseInt(minuteValue, 10) || 0));
+
+        const rowsContainer = document.getElementById("rows");
+        const row = document.createElement("div");
+        row.className = "row";
+
+        row.innerHTML = `
+            <div class="time-group">
+                <select class="r-hour" aria-label="Heure" onchange="refreshPreviewsAndSave()">
+                    ${buildHourOptions(h)}
+                </select>
+                <span class="colon">:</span>
+                <select class="r-minute" aria-label="Minutes" onchange="refreshPreviewsAndSave()">
+                    ${buildMinuteOptions(m)}
+                </select>
+            </div>
+            <input type="text" class="r-label" placeholder="Libellé de la réunion (ex. Point MEP)" value="${escapeHtml(labelValue)}" oninput="refreshPreviewsAndSave()">
+            <div class="alarm-preview" title="Heure d'alarme après décalage">--:--</div>
+            <button type="button" class="btn-del" title="Supprimer" onclick="removeRow(this)">✕</button>
+        `;
+
+        rowsContainer.appendChild(row);
+        refreshPreviewsAndSave();
+    }
+
+    function removeRow(btn) {
+        const rowsContainer = document.getElementById("rows");
+        btn.parentElement.remove();
+        if (rowsContainer.children.length === 0) {
+            addRow(9, 0, "");
+        } else {
+            refreshPreviewsAndSave();
+        }
+    }
+
+    function clearAllRows() {
+        const rowsContainer = document.getElementById("rows");
+        rowsContainer.innerHTML = "";
+        addRow(9, 0, "");
+        document.getElementById("qr-section").style.display = "none";
+        document.getElementById("error-msg").textContent = "";
+    }
+
+    function getOffset() {
+        const val = parseInt(document.getElementById("offset").value, 10);
+        return Number.isNaN(val) ? 0 : Math.max(0, val);
+    }
+
+    function refreshPreviewsAndSave() {
+        const offset = getOffset();
+        const rows = document.querySelectorAll("#rows .row");
+        const savedMeetings = [];
+
+        rows.forEach(row => {
+            const hVal = parseInt(row.querySelector(".r-hour").value, 10) || 0;
+            const mVal = parseInt(row.querySelector(".r-minute").value, 10) || 0;
+            const labelVal = row.querySelector(".r-label").value;
+            const previewEl = row.querySelector(".alarm-preview");
+
+            const calc = computeAlarmTime(hVal, mVal, offset);
+            previewEl.textContent = `Alarme ${calc.formatted}`;
+
+            savedMeetings.push({ h: hVal, m: mVal, label: labelVal });
+        });
+
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                offset: offset,
+                meetings: savedMeetings
+            }));
+        } catch (_) {
+            // Ignore storage restrictions if any
+        }
+    }
+
+    function generateQR() {
+        const errorEl = document.getElementById("error-msg");
+        const qrSection = document.getElementById("qr-section");
+        const qrDiv = document.getElementById("qrcode");
+        const jsonOutput = document.getElementById("json-output");
+
+        errorEl.textContent = "";
+
+        if (typeof QRCode === "undefined") {
+            errorEl.textContent = "Librairie QR Code inaccessible (réseau/CDN bloqué).";
+            return;
+        }
+
+        const offset = getOffset();
+        const rows = document.querySelectorAll("#rows .row");
+        const alarms = [];
+
+        rows.forEach(row => {
+            const hVal = parseInt(row.querySelector(".r-hour").value, 10) || 0;
+            const mVal = parseInt(row.querySelector(".r-minute").value, 10) || 0;
+            const labelVal = row.querySelector(".r-label").value.trim();
+            const calc = computeAlarmTime(hVal, mVal, offset);
+
+            alarms.push({
+                h: calc.h,
+                m: calc.m,
+                t: labelVal || "Réunion"
+            });
+        });
+
+        if (alarms.length === 0) {
+            errorEl.textContent = "Ajoutez au moins une réunion.";
+            qrSection.style.display = "none";
+            return;
+        }
+
+        const jsonString = JSON.stringify(alarms);
+        qrDiv.innerHTML = "";
+        qrSection.style.display = "block";
+        jsonOutput.textContent = jsonString;
+
+        new QRCode(qrDiv, {
+            text: jsonString,
+            width: 260,
+            height: 260,
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/"/g, "&quot;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function init() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed.offset === "number") {
+                    document.getElementById("offset").value = parsed.offset;
+                }
+                if (Array.isArray(parsed.meetings) && parsed.meetings.length > 0) {
+                    parsed.meetings.forEach(item => {
+                        addRow(item.h ?? 9, item.m ?? 0, item.label || "");
+                    });
+                    return;
+                }
+            }
+        } catch (_) {
+            // Fallback to default row
+        }
+        addRow(9, 0, "");
+    }
+
+    init();
+</script>
+</body>
+</html>

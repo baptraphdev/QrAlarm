@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,11 +71,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    var statusText by remember { mutableStateOf("En attente de scan...") }
+                    var statusText by remember { mutableStateOf("") }
                     val history = remember { mutableStateListOf<ScanHistoryItem>() }
 
                     AlarmScannerScreen(
-                        appTitle = "QrAlarm",
                         statusText = statusText,
                         history = history,
                         onScanClick = {
@@ -104,10 +105,26 @@ class MainActivity : ComponentActivity() {
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
+                        },
+                        onOpenClocksToDeletePastClick = {
+                            openClockAlarmsForCleanup()
                         }
                     )
                 }
             }
+        }
+    }
+
+    private fun openClockAlarmsForCleanup() {
+        try {
+            val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Aucune application Horloge trouvée sur l'appareil.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -123,7 +140,12 @@ class MainActivity : ComponentActivity() {
                 val item = jsonArray.getJSONObject(i)
                 val hour = item.getInt("h")
                 val minute = item.getInt("m")
-                val title = item.optString("t", "Réunion")
+                val rawTitle = item.optString("t", "Réunion").trim().ifEmpty { "Réunion" }
+                val title = if (rawTitle.startsWith("QrA ", ignoreCase = true)) {
+                    rawTitle
+                } else {
+                    "QrA $rawTitle"
+                }
 
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                     putExtra(AlarmClock.EXTRA_HOUR, hour)
@@ -154,15 +176,15 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlarmScannerScreen(
-    appTitle: String,
     statusText: String,
     history: List<ScanHistoryItem>,
-    onScanClick: () -> Unit
+    onScanClick: () -> Unit,
+    onOpenClocksToDeletePastClick: () -> Unit
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(text = appTitle) },
+                title = { Text(text = "QrAlarm") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -177,16 +199,27 @@ private fun AlarmScannerScreen(
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Button(onClick = onScanClick) {
-                Text("Scanner le QR Code du jour")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                Button(onClick = onScanClick) {
+                    Text("Scanner")
+                }
+
+                OutlinedButton(onClick = onOpenClocksToDeletePastClick) {
+                    Text("Alarmes passées")
+                }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (statusText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider()
