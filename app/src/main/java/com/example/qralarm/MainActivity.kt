@@ -1,5 +1,6 @@
 package com.example.qralarm
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.provider.AlarmClock
@@ -78,8 +79,11 @@ class MainActivity : ComponentActivity() {
                         onScanClick = {
                             scanner.startScan()
                                 .addOnSuccessListener { barcode ->
-                                    barcode.rawValue?.let { jsonString ->
-                                        val result = createDayAlarms(jsonString)
+                                    val raw = barcode.rawValue
+                                    if (raw.isNullOrBlank()) {
+                                        statusText = "QR Code vide."
+                                    } else {
+                                        val result = createDayAlarms(raw)
                                         statusText = result.summary
                                         val now = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
                                             .format(Date())
@@ -88,7 +92,7 @@ class MainActivity : ComponentActivity() {
                                             ScanHistoryItem(
                                                 timestamp = now,
                                                 summary = result.summary,
-                                                rawContent = jsonString
+                                                rawContent = raw
                                             )
                                         )
                                     }
@@ -112,13 +116,14 @@ class MainActivity : ComponentActivity() {
     private fun createDayAlarms(jsonString: String): AlarmCreationResult {
         return try {
             val jsonArray = JSONArray(jsonString)
-            val log = StringBuilder("Alarmes créées :\n")
+            val log = StringBuilder("Alarmes envoyées :\n")
+            var createdCount = 0
 
             for (i in 0 until jsonArray.length()) {
                 val item = jsonArray.getJSONObject(i)
                 val hour = item.getInt("h")
                 val minute = item.getInt("m")
-                val title = item.getString("t")
+                val title = item.optString("t", "Réunion")
 
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                     putExtra(AlarmClock.EXTRA_HOUR, hour)
@@ -127,13 +132,19 @@ class MainActivity : ComponentActivity() {
                     putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                 }
 
-                if (intent.resolveActivity(packageManager) != null) {
-                    startActivity(intent)
-                    val formatted = String.format(Locale.FRANCE, "%02d:%02d", hour, minute)
-                    log.append("• $formatted — $title\n")
-                }
+                startActivity(intent)
+                createdCount++
+                val formatted = String.format(Locale.FRANCE, "%02d:%02d", hour, minute)
+                log.append("• $formatted — $title\n")
             }
-            AlarmCreationResult(log.toString().trim())
+
+            if (createdCount == 0) {
+                AlarmCreationResult("Aucune alarme dans le JSON.")
+            } else {
+                AlarmCreationResult(log.toString().trim())
+            }
+        } catch (_: ActivityNotFoundException) {
+            AlarmCreationResult("Aucune application Horloge trouvée sur l'appareil.")
         } catch (e: Exception) {
             AlarmCreationResult("QR Code invalide : ${e.message}")
         }
