@@ -2,6 +2,7 @@ package com.example.qralarm
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.widget.Toast
@@ -56,8 +57,27 @@ data class ScanHistoryItem(
 
 class MainActivity : ComponentActivity() {
 
+    private fun getAppVersionName(): String {
+        return try {
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            packageInfo.versionName ?: "1.0.2"
+        } catch (_: Exception) {
+            "1.0.2"
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val appVersion = getAppVersionName()
 
         val options = GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
@@ -75,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     val history = remember { mutableStateListOf<ScanHistoryItem>() }
 
                     AlarmScannerScreen(
+                        appVersion = appVersion,
                         statusText = statusText,
                         history = history,
                         onScanClick = {
@@ -176,6 +197,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlarmScannerScreen(
+    appVersion: String,
     statusText: String,
     history: List<ScanHistoryItem>,
     onScanClick: () -> Unit,
@@ -184,7 +206,18 @@ private fun AlarmScannerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(text = "QrAlarm") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "QrAlarm")
+                        Text(
+                            text = "v$appVersion",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
