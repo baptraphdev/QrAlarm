@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>QrAlarm — Réunions du jour</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
     <style>
         :root {
             --bg: #f1f5f9;
@@ -194,6 +194,12 @@
             margin: 16px auto;
         }
 
+        #qrcode img, #qrcode canvas {
+            width: 260px;
+            height: 260px;
+            image-rendering: pixelated;
+        }
+
         .json-box {
             text-align: left;
             background: #0f172a;
@@ -372,7 +378,7 @@
 
         errorEl.textContent = "";
 
-        if (typeof QRCode === "undefined") {
+        if (typeof qrcode === "undefined") {
             errorEl.textContent = "Librairie QR Code inaccessible (réseau/CDN bloqué).";
             return;
         }
@@ -402,15 +408,19 @@
 
         const jsonString = JSON.stringify(alarms);
         qrDiv.innerHTML = "";
-        qrSection.style.display = "block";
         jsonOutput.textContent = jsonString;
 
-        new QRCode(qrDiv, {
-            text: jsonString,
-            width: 260,
-            height: 260,
-            correctLevel: QRCode.CorrectLevel.M
-        });
+        try {
+            // 0 = détection automatique de la taille optimale (versions 1 à 40), 'M' = correction d'erreur moyenne
+            const qr = qrcode(0, "M");
+            qr.addData(jsonString, "Byte");
+            qr.make();
+            qrDiv.innerHTML = qr.createImgTag(6, 8);
+            qrSection.style.display = "block";
+        } catch (err) {
+            qrSection.style.display = "none";
+            errorEl.textContent = `Impossible de générer le QR Code (${err.message || "données trop longues"}).`;
+        }
     }
 
     function escapeHtml(str) {
