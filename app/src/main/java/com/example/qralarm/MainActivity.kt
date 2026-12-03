@@ -2,8 +2,11 @@ package com.example.qralarm
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.AlarmClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -55,14 +58,23 @@ data class ScanHistoryItem(
     val rawContent: String
 )
 
+private data class AlarmSpec(
+    val hour: Int,
+    val minute: Int,
+    val title: String
+)
+
 class MainActivity : ComponentActivity() {
+
+    private val dispatchHandler = Handler(Looper.getMainLooper())
+    private val pendingAlarmRunnables = mutableListOf<Runnable>()
 
     private fun getAppVersionName(): String {
         return try {
             val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(
                     packageName,
-                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                    PackageManager.PackageInfoFlags.of(0)
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -72,6 +84,16 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             "1.0.2"
         }
+    }
+
+    override fun onDestroy() {
+        clearPendingAlarmRunnables()
+        super.onDestroy()
+    }
+
+    private fun clearPendingAlarmRunnables() {
+        pendingAlarmRunnables.forEach { dispatchHandler.removeCallbacks(it) }
+        pendingAlarmRunnables.clear()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,18 +127,19 @@ class MainActivity : ComponentActivity() {
                                     if (raw.isNullOrBlank()) {
                                         statusText = "QR Code vide."
                                     } else {
-                                        val result = createDayAlarms(raw)
-                                        statusText = result.summary
-                                        val now = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
-                                            .format(Date())
-                                        history.add(
-                                            0,
-                                            ScanHistoryItem(
-                                                timestamp = now,
-                                                summary = result.summary,
-                                                rawContent = raw
+                                        createDayAlarms(raw) { summary ->
+                                            statusText = summary
+                                            val now = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
+                                                .format(Date())
+                                            history.add(
+                                                0,
+                                                ScanHistoryItem(
+                                                    timestamp = now,
+                                                    summary = summary,
+                                                    rawContent = raw
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
                                 .addOnFailureListener { e ->
@@ -149,14 +172,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private data class AlarmCreationResult(val summary: String)
-
-    private fun createDayAlarms(jsonString: String): AlarmCreationResult {
-        return try {
+    private fun createDayAlarms(jsonString: String, onResultReady: (String) -> Unit) {
+        try {
             val jsonArray = JSONArray(jsonString)
-            val log = StringBuilder("Alarmes envoyées :\n")
-            var createdCount = 0
+            if (jsonArray.length() == 0) {
+                onResultReady("Aucune alarme dans le JSON.")
+                return
+            }
 
+            val alarmsToCreate = mutableListOf<AlarmSpec>()
             for (i in 0 until jsonArray.length()) {
                 val item = jsonArray.getJSONObject(i)
                 val hour = item.getInt("h")
@@ -167,29 +191,41 @@ class MainActivity : ComponentActivity() {
                 } else {
                     "QrA $rawTitle"
                 }
+                alarmsToCreate.add(AlarmSpec(hour = hour, minute = minute, title = title))
+            }
 
-                val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(AlarmClock.EXTRA_HOUR, hour)
-                    putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                    putExtra(AlarmClock.EXTRA_MESSAGE, title)
-                    putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            clearPendingAlarmRunnables()
+
+            val logBuilder = StringBuilder("Alarmes envoyées :\n")
+            alarmsToCreate.forEachIndexed { index, spec ->
+                val formatted = String.format(Locale.FRANCE, "%02d:%02d", spec.hour, spec.minute)
+                logBuilder.append("• $formatted — ${spec.title}\n")
+
+                val runnable = Runnable {
+                    try {
+                        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                            putExtra(AlarmClock.EXTRA_HOUR, spec.hour)
+                            putExtra(AlarmClock.EXTRA_MINUTES, spec.minute)
+                            putExtra(AlarmClock.EXTRA_MESSAGE, spec.title)
+                            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                        }
+                        startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            this,
+                            "Aucune application Horloge trouvée sur l'appareil.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
 
-                startActivity(intent)
-                createdCount++
-                val formatted = String.format(Locale.FRANCE, "%02d:%02d", hour, minute)
-                log.append("• $formatted — $title\n")
+                pendingAlarmRunnables.add(runnable)
+                dispatchHandler.postDelayed(runnable, index * 1500L)
             }
 
-            if (createdCount == 0) {
-                AlarmCreationResult("Aucune alarme dans le JSON.")
-            } else {
-                AlarmCreationResult(log.toString().trim())
-            }
-        } catch (_: ActivityNotFoundException) {
-            AlarmCreationResult("Aucune application Horloge trouvée sur l'appareil.")
+            onResultReady(logBuilder.toString().trim())
         } catch (e: Exception) {
-            AlarmCreationResult("QR Code invalide : ${e.message}")
+            onResultReady("QR Code invalide : ${e.message}")
         }
     }
 }
