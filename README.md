@@ -1,4 +1,4 @@
-# QrAlar
+# QrAlarm
 
 Automatisation de la création d'alarmes Android pour les réunions du jour à partir d'un QR Code généré localement dans le navigateur.
 
